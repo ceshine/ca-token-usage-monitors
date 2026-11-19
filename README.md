@@ -44,6 +44,13 @@ uv sync --frozen
 
 ## Release Notes
 
+### 0.5.4
+
+- **AntiGravity Incremental Ingestion & Vectorized DuckDB Upserts:**
+  - Added DuckDB file-state bookkeeping (`antigravity_ingestion_files`) tracking `.db` files, optional SQLite `-wal` sidecars, and `discovery_source` so unchanged AntiGravity databases are skipped on normal runs (`databases_skipped_unchanged`).
+  - Added `--full-refresh` to `agy-token-usage ingest` to bypass the file-state cache, perform full global deduplication, and remove superseded lower-precedence `event_key` rows (`provider:` / `message:`) while preserving unrelated historical events.
+  - Replaced row-by-row DuckDB `executemany` upserts with vectorized `INSERT ... SELECT UNNEST(...) ON CONFLICT DO UPDATE` queries (using merge-preserving conflict rules on incremental runs and authoritative upserts on `--full-refresh`).
+
 ### 0.5.3
 
 - **New AntiGravity Model Mappings & Pricing Normalization:**
