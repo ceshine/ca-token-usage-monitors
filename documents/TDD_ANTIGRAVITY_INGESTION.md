@@ -16,15 +16,15 @@ In scope:
 - Normalize model names, timestamps, and token counters.
 - Deduplicate usage events across rows, tables, and databases.
 - Persist the canonical event set into DuckDB.
-- Upsert the deduplicated canonical event set on each successful ingestion run while preserving historical events from removed source SQLite files.
+- Track per-database file state (`.db` and optional SQLite `-wal` sidecar metadata) in DuckDB (`antigravity_ingestion_files`) to skip unchanged databases on incremental runs, with a `--full-refresh` bypass.
+- Upsert deduplicated canonical events and updated file states atomically via vectorized bulk DuckDB upserts while preserving historical events from removed source SQLite files.
 
 Out of scope:
 
 - Statistics rendering, model pricing, and cost calculation.
 - A persistent raw-event staging table.
-- A persistent source-database or file-bookkeeping table.
-- Incremental changed-file detection and tail checkpoints.
-- Retaining the filesystem path of the source database in DuckDB.
+- Per-row incremental tail checkpoints inside an active SQLite database (incremental skipping operates at the per-`.db`-file level).
+- Retaining the filesystem path of the source database on canonical usage event rows (`antigravity_usage_events`).
 - Generated Protocol Buffers code or a `.proto` dependency.
 
 ## 2. Finalized Product Decisions
@@ -34,16 +34,16 @@ Out of scope:
 3. A database located below `~/.gemini/antigravity-cli/conversations/` yields `discovery_source = 'cli'`, and below `~/.gemini/antigravity-acp/conversations/` yields `discovery_source = 'acp'`.
 4. Discovery resolves every source database to a canonical path, deduplicates canonical paths, and processes them in deterministic order.
 5. If the same physical database is reachable through more than one root, the source label from the first matching root in discovery-priority order wins.
-6. Source database paths are transient implementation details. They are used for discovery, parsing, error messages, and fallback event-key creation, but are not stored in DuckDB.
-7. The ingestion run parses every currently discovered database. It then globally deduplicates all parsed events in memory.
-8. On a successful run, ingestion upserts the deduplicated canonical events into `antigravity_usage_events` in one DuckDB transaction (`update_all_events`). This preserves historical events when local source `.db` files are later cleaned up, while keeping existing conflicting `event_key` rows updated idempotently.
+6. Source database paths are never stored on canonical usage event rows (`antigravity_usage_events`). Canonical paths are persisted only in the separate `antigravity_ingestion_files` bookkeeping table for cross-run change detection (matching `claude_ingestion_files`, `codex_ingestion_files`, and `pi_ingestion_files`).
+7. By default (`full_refresh=False`), ingestion checks each discovered database against `antigravity_ingestion_files` using `(discovery_source, file_size_bytes, file_mtime, wal_size_bytes, wal_mtime)` captured *before* opening SQLite. Unchanged databases are skipped; only new or modified databases are parsed and deduplicated in memory. When `full_refresh=True` (`--full-refresh`), the file-state cache is bypassed so every discovered database is parsed and globally deduplicated in memory.
+8. On a successful run with one or more parsed databases, ingestion persists canonical events and updated file states atomically in one DuckDB transaction using vectorized bulk upserts (`INSERT INTO ... SELECT UNNEST(...) ON CONFLICT DO UPDATE`). Incremental runs use merge-preserving conflict updates (maximum token counters, higher-priority `discovery_source`, non-default `model_code`, `COALESCE` on IDs, earliest non-null timestamp); `--full-refresh` runs delete any orphaned lower-precedence `event_key` rows superseded by promoted canonical rows in the batch and authoritatively overwrite conflicting rows with the freshly globally-deduplicated values (still preserving non-null `model_id` via `COALESCE`). Both modes preserve unrelated historical events when local source `.db` files are later cleaned up.
 9. No `antigravity_raw_usage_events` table is created. Existing provider ingestors persist usable canonical events directly and do not use raw-event staging tables.
 10. A duplicate event is identified by any documented non-empty identity key, in this preference order: response ID, provider-assigned message ID, then message ID. When all three `ModelUsage` IDs are absent on a primary event (as observed in `antigravity-acp` databases), a session-scoped request key (`request:<session_id>:<request_id>`) derived from enclosing generator/step metadata links matching `gen_metadata` and `steps` records.
 11. Events without any identity key (including request key) are retained as distinct events. They cannot be safely cross-database deduplicated.
 12. When duplicates merge, every token counter takes the maximum observed value rather than being summed.
 13. Stored `discovery_source` for a merged event is selected by discovery priority: `default`, `cli`, `ide`, `acp`, `backup`, `config`, then `env`.
 14. SQLite source files are always opened read-only.
-15. A malformed or unreadable database fails that database for the run but does not prevent processing other discovered databases. The DuckDB canonical event table is not updated (the upsert is aborted) if any database fails.
+15. A malformed or unreadable database fails that database for the run but does not prevent processing other discovered databases. Neither `antigravity_usage_events` nor `antigravity_ingestion_files` is updated (the batch persistence transaction is aborted) if any database fails.
 16. Timestamp precedence follows the ccusage reference implementation: an explicit generator or step timestamp has rank `3`, a trajectory timestamp has rank `1`, and the source database modification time has rank `0`. Higher ranks win; equal ranks select the earlier timestamp.
 17. Retry usages follow ccusage behavior: parse every token-bearing retry as a candidate event, without inferring whether it represents a failed attempt. A retry sharing an identity with another event merges through normal identity-based deduplication; one with a distinct or absent identity remains a separate event, except that within the same row, an anonymous retry (lacking all `ModelUsage` IDs) whose raw token signature duplicates the primary or an earlier anonymous retry is suppressed as a redundant mirror.
 18. A deduplicated event stores exactly one `discovery_source`, selected by source priority. The initial implementation intentionally does not preserve every source location that contained a duplicate event.
@@ -51,9 +51,9 @@ Out of scope:
 20. A missing primary `ModelUsage` is valid when retry usages are present. Parse and emit every token-bearing retry normally, inheriting enclosing metadata and timestamp fallback context; do not reject or skip the metadata solely because its primary usage field is absent.
 21. `session_id` is required for every persisted event and is derived from the source database filename stem. Do not substitute an `unknown` value; a discovered database without a usable non-empty filename stem is a per-database ingestion failure.
 22. Model-string normalization follows ccusage's `normalize_antigravity_model` rules exactly. Do not introduce generic provider-prefix stripping, punctuation rewriting, or version-suffix removal beyond those explicit rules.
-23. Each source database is read through one explicit deferred read transaction with a bounded five-second SQLite busy timeout. The first schema read establishes a consistent SQLite snapshot for all table checks and source queries. A concurrent successful writer commit does not invalidate that snapshot; it is visible on a later ingestion run. SQLite busy, locked, I/O, or query failures remain per-database failures and abort the canonical-table upsert.
+23. Each source database is read through one explicit deferred read transaction with a bounded five-second SQLite busy timeout. The first schema read establishes a consistent SQLite snapshot for all table checks and source queries. A concurrent successful writer commit does not invalidate that snapshot; because the file-state fingerprint (`.db` plus optional `-wal`) is stat-captured *before* opening the SQLite snapshot, any concurrent commit produces a newer on-disk state and is picked up on the next ingestion run. SQLite busy, locked, I/O, or query failures remain per-database failures and abort the persistence transaction.
 
-Decision 15 ensures that a partial discovery/parsing failure never writes incomplete results to the canonical data set.
+Decision 15 ensures that a partial discovery/parsing failure never writes incomplete results to the canonical data set or advances file-state checkpoints.
 
 ## 3. Package Layout
 
@@ -77,13 +77,13 @@ src/coding_agent_usage_monitors/antigravity_token_usage/
 
 Responsibilities:
 
-- `schemas.py`: frozen typed rows and result/counter models.
+- `schemas.py`: frozen typed rows (`DiscoveredDatabase`, `RawUsageEvent`, `UsageEventRow`, `IngestionFileState`) and result/counter models.
 - `discovery.py`: root resolution, recursive `.db` collection, canonicalization, deduplication, and source assignment.
 - `protobuf.py`: defensive low-level protobuf wire-format reader.
 - `parser.py`: read-only SQLite querying and AntiGravity-specific blob extraction.
 - `dedupe.py`: event identities, connected-duplicate merging, and canonical-source selection.
-- `repository.py`: DuckDB schema creation and transactional upsert (`update_all_events`).
-- `service.py`: discovery, parse orchestration, error accumulation, deduplication, and persistence.
+- `repository.py`: DuckDB schema creation (`antigravity_usage_events` and `antigravity_ingestion_files`), file-state lookup, and vectorized transactional upserts (`update_all_events`, `persist_ingestion_batch`).
+- `service.py`: discovery, WAL-aware incremental change detection (with `full_refresh` bypass), parse orchestration, error accumulation, deduplication, and atomic persistence.
 - `errors.py`: contextual exceptions for discovery, SQLite/schema, and protobuf parsing failures.
 
 A CLI, stats package, pricing rules, and a `pyproject.toml` script entry point can be designed separately once ingestion behavior is agreed.
@@ -136,11 +136,11 @@ class DiscoveredDatabase:
     session_id: str
 ```
 
-`session_id` is the required, non-empty database filename stem. A database without a usable filename stem is rejected as a per-database ingestion failure. `database_path` must not be persisted in DuckDB.
+`session_id` is the required, non-empty database filename stem. A database without a usable filename stem is rejected as a per-database ingestion failure. `database_path` must not be persisted on `antigravity_usage_events` rows (it is stored only in `antigravity_ingestion_files` for cross-run change detection).
 
 ## 5. DuckDB Data Model
 
-Persist only final, deduplicated usage events:
+Persist canonical deduplicated usage events in `antigravity_usage_events` and per-database change-detection bookkeeping in `antigravity_ingestion_files`:
 
 ```sql
 CREATE TABLE IF NOT EXISTS antigravity_usage_events (
@@ -163,16 +163,27 @@ CREATE TABLE IF NOT EXISTS antigravity_usage_events (
     message_id VARCHAR,
     ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS antigravity_ingestion_files (
+    database_path VARCHAR PRIMARY KEY,
+    discovery_source VARCHAR NOT NULL,
+    file_size_bytes BIGINT NOT NULL,
+    file_mtime TIMESTAMPTZ NOT NULL,
+    wal_size_bytes BIGINT,
+    wal_mtime TIMESTAMPTZ,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 ```
 
 Notes:
 
 - `event_key` is deterministic for events having an identity: it uses the highest-preference identity key available (`response:`, then `provider:`, then `message:`, or `request:<session_id>:<request_key>` when `ModelUsage` lacks those three IDs).
-- An event without any identity receives an internal fallback key derived from the canonical source path, source table, source row index, and repeated-usage ordinal. The path itself is not stored.
+- An event without any identity receives an internal fallback key derived from the canonical source path, source table, source row index, and repeated-usage ordinal. The path itself is not stored in a separate column on `antigravity_usage_events`.
 - `session_id` is required and is always the source database filename stem; a source database with no usable non-empty stem fails ingestion rather than storing a synthetic identifier.
 - `model_id` stores the raw numeric AntiGravity model ID alongside the normalized `model_code` so future model mapping updates can re-resolve model codes without needing original SQLite files on disk.
 - `discovery_source` is the single selected source for a canonical event. It does not attempt to represent every source location that contained a duplicate copy.
-- No source-database table and no source-path field are persisted. A future provenance requirement would warrant a separate event-source relation rather than adding a comma-separated path/source field.
+- `antigravity_ingestion_files` mirrors `claude_ingestion_files`, `codex_ingestion_files`, and `pi_ingestion_files`, extended with `discovery_source` and SQLite WAL sidecar metadata (`wal_size_bytes`, `wal_mtime` for `<database_path>-wal`, `NULL` when absent) so WAL-mode writes without a main-`.db` checkpoint are always detected.
+- Each `antigravity_ingestion_files` snapshot is stat-captured *before* opening the SQLite database for parsing, ensuring concurrent writes during a parse remain newer on disk and are picked up on the next run.
 
 ## 6. Source SQLite Access
 
@@ -206,7 +217,7 @@ connection.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
 
 Perform every `sqlite_master` table-existence check and every source-table `SELECT` in this same transaction. Fetch the rows/blobs required for parsing, then commit and close the read-only connection before protobuf parsing and DuckDB persistence. On an exception, roll back if possible and close the connection.
 
-Do not use `BEGIN IMMEDIATE`, `BEGIN EXCLUSIVE`, `immutable=1`, direct filesystem copying of only the `.db` file, mtime/size checks, or `PRAGMA data_version` as a correctness mechanism. They either interfere with writers, can omit WAL state, or cannot reliably prove that no concurrent write occurred. A successful writer commit after the snapshot begins simply appears on the next ingestion run.
+Do not use `BEGIN IMMEDIATE`, `BEGIN EXCLUSIVE`, `immutable=1`, direct filesystem copying of only the `.db` file, mtime/size checks, or `PRAGMA data_version` as an intra-run read-consistency mechanism. They either interfere with writers, can omit WAL state, or cannot reliably prove that no concurrent write occurred during a read. A successful writer commit after the snapshot begins simply appears on the next ingestion run. Separately, cross-run incremental skipping uses a pre-parse stat of *both* `<database_path>` and `<database_path>-wal` stored in `antigravity_ingestion_files`; because that stat is captured *before* `BEGIN`, any concurrent write committed during parsing produces a newer on-disk fingerprint and is guaranteed to be ingested on the next run.
 
 ### 6.3 Required and optional tables
 
@@ -360,7 +371,7 @@ Assign a timestamp rank to every candidate event:
 | 1 | First valid trajectory timestamp for the database |
 | 0 | Source database modification time |
 
-Use the highest-rank timestamp while merging duplicate events. If ranks are equal, use the earlier timestamp. The file modification time is a transient parsing input; the database path itself remains unpersisted.
+Use the highest-rank timestamp while merging duplicate events. If ranks are equal, use the earlier timestamp. On `antigravity_usage_events`, the file modification time is used only as a fallback timestamp input and the database path is not stored on event rows (file metadata is tracked separately in `antigravity_ingestion_files`).
 
 ## 9. Normalization
 
@@ -601,7 +612,7 @@ The ordered list is used when selecting an `event_key`; all keys participate in 
 
 ### 10.2 Deduplication algorithm
 
-1. Parse every discovered database into one in-memory candidate event list.
+1. Parse every selected database (only new or modified databases on incremental runs; every discovered database on `--full-refresh`) into one in-memory candidate event list.
 2. Maintain an identity-key-to-event-slot index.
 3. For each event, find all existing slots reached by any of its identity keys.
 4. If none match, create a new slot.
@@ -625,16 +636,31 @@ When merging duplicate events:
 - Select `discovery_source` by the priority in Section 2.
 - Select timestamps using the rank and equal-rank tie-breaker in Section 8.5.
 
-### 10.4 Upsert transaction
+### 10.4 Vectorized Upsert and File-State Transaction
 
-The repository performs a transactional upsert (`update_all_events`) only when parsing every discovered database succeeds:
+The repository persists canonical events and updated file states atomically (`persist_ingestion_batch`) only when parsing every selected database succeeds:
 
-1. Ensure `antigravity_usage_events` exists and includes `model_id BIGINT` (`ALTER TABLE antigravity_usage_events ADD COLUMN IF NOT EXISTS model_id BIGINT`).
-2. Begin a transaction.
-3. Upsert all globally deduplicated canonical rows using `executemany` with `INSERT INTO antigravity_usage_events (...) VALUES (...) ON CONFLICT (event_key) DO UPDATE SET ...`, preserving existing non-null `model_id` values via `COALESCE(EXCLUDED.model_id, antigravity_usage_events.model_id)`.
-4. Commit the transaction.
+1. Ensure `antigravity_usage_events` (including `ALTER TABLE antigravity_usage_events ADD COLUMN IF NOT EXISTS model_id BIGINT`) and `antigravity_ingestion_files` exist.
+2. If zero databases were parsed (either zero discovered databases or all discovered databases matched `antigravity_ingestion_files` during an incremental run), skip opening a DuckDB write transaction and leave existing rows intact.
+3. Begin a transaction.
+4. When running in **full-refresh mode (`merge_on_conflict=False`)**, clean up superseded lower-precedence keys before upserting: for every canonical row in the batch whose `event_key` is a higher-precedence key (`response:<id>` or `provider:<id>`), collect any lower-precedence identity keys it carries (`provider:<provider_assigned_message_id>` and/or `message:<message_id>`) that are not themselves canonical `event_key`s in the batch, and delete any matching stale rows via a single vectorized `DELETE FROM antigravity_usage_events WHERE event_key IN (SELECT UNNEST($1::VARCHAR[]))`. Unrelated historical rows remain untouched.
+5. Upsert all deduplicated canonical rows in one vectorized statement using `INSERT INTO antigravity_usage_events (...) SELECT UNNEST($1::VARCHAR[]), ... ON CONFLICT (event_key) DO UPDATE SET ...` (avoiding DuckDB Python's slow row-by-row `executemany`):
+   - **Incremental mode (`merge_on_conflict=True`, default when `full_refresh=False`)**: Merge conflicting rows with the existing canonical row so unchanged source databases do not need to be re-parsed:
+     - Keep the higher-priority `discovery_source` (and its paired `session_id`) according to Section 2 priority order (constructed from `dedupe.SOURCE_PRIORITY`: `default` < `cli` < `ide` < `acp` < `backup` < `config` < `env`), preferring `EXCLUDED` on ties.
+     - Keep the earliest non-null `event_timestamp` (`COALESCE(LEAST(existing, EXCLUDED), EXCLUDED, existing)`).
+     - Prefer a non-default `model_code` (`!= 'gemini-internal-model'`), and select `model_id` consistently via `COALESCE` (preserving the non-default row's `model_id` when the incoming row only resolved `gemini-internal-model`).
+     - Take `GREATEST` for `input_tokens`, `output_tokens`, `reasoning_tokens`, `total_output_tokens`, `cache_creation_tokens`, and `cache_read_tokens`, and recompute `total_tokens` from the resulting maxima.
+     - Merge nullable identifiers (`provider_id`, `response_id`, `provider_assigned_message_id`, `message_id`) via `COALESCE(EXCLUDED.<col>, existing.<col>)`.
+   - **Full-refresh mode (`merge_on_conflict=False`, when `full_refresh=True`)**: Overwrite conflicting rows with the freshly globally-deduplicated `EXCLUDED.*` values while preserving existing non-null `model_id` values via `COALESCE(EXCLUDED.model_id, antigravity_usage_events.model_id)`.
+6. Upsert the pre-parse `IngestionFileState` rows for all parsed databases into `antigravity_ingestion_files` in one vectorized `INSERT ... SELECT UNNEST(...) ON CONFLICT (database_path) DO UPDATE SET ...` statement.
+7. Commit the transaction.
 
-If discovery produces zero databases, existing rows in `antigravity_usage_events` are preserved intact. If any database fails to parse, do not begin the upsert transaction; return failure counters and leave the prior table unchanged.
+Notes:
+
+- If any database fails to parse, do not begin the persistence transaction; return failure counters and leave both `antigravity_usage_events` and `antigravity_ingestion_files` unchanged.
+- Two rare cross-database incremental edge cases are bounded trade-offs resolved by running `--full-refresh`:
+  1. **Cross-database transitive identity promotion**: If an event previously ingested from DB A under `message:<id>` later appears in DB B with both `message:<id>` and `response:<id>`, incremental upsert inserts `response:<id>` without removing `message:<id>`. Running `--full-refresh` globally re-deduplicates all on-disk DBs and removes the orphaned `message:<id>` row via step 4's superseded-key cleanup.
+  2. **Cross-database timestamp rank precedence**: Because `antigravity_usage_events` does not persist `timestamp_rank`, incremental SQL conflict merges select the earliest non-null `event_timestamp` (`LEAST`). If two different `.db` files share an `event_key` where one carries only a `trajectory_metadata_blob` timestamp (rank `1`, conversation start — typically earlier) and the other carries an explicit generator/step timestamp (rank `3`, turn completion), incremental `LEAST` picks the earlier rank-`1` timestamp rather than preferring rank `3`. Running `--full-refresh` restores full rank-based precedence (Decision 16) for all conflicting `event_key`s.
 
 ## 11. Open Questions
 
@@ -645,6 +671,7 @@ No unresolved ingestion-design questions remain.
 The service should report at least:
 
 - `databases_discovered`
+- `databases_skipped_unchanged`
 - `databases_parsed`
 - `databases_failed`
 - `raw_events_extracted`
@@ -660,7 +687,7 @@ Failures must include the canonical source path and enough context to diagnose t
 - Blob decode errors: source path, table, row index, protobuf field path, and byte offset when available.
 - Invalid timestamps or token values: source path, table, row index, and affected field.
 
-The service may log per-database failures and continue parsing other databases. It must not update the existing DuckDB canonical table when `databases_failed > 0`.
+The service may log per-database failures and continue parsing other databases. It must not update `antigravity_usage_events` or `antigravity_ingestion_files` when `databases_failed > 0`.
 
 ## 13. Test Plan
 
@@ -743,10 +770,15 @@ Build temporary SQLite databases in test fixtures using encoded wire-format blob
 
 ### 13.6 Service/repository tests
 
-- A successful run upserts canonical event rows while preserving historical rows whose `event_key` is not in the current batch.
+- A successful run upserts canonical event rows and `antigravity_ingestion_files` rows atomically while preserving historical rows whose `event_key` is not in the current batch.
+- A repeated incremental run over unchanged databases skips parsing (`databases_skipped_unchanged == databases_discovered`, `databases_parsed == 0`, `canonical_events_written == 0`) and preserves existing canonical rows intact.
+- Modifying a `.db` file, appending to its `-wal` sidecar in WAL mode without altering the `.db` file, or changing a database's `discovery_source` triggers re-ingestion of only the affected database (and a valid `.db` with zero token-bearing events still records its `antigravity_ingestion_files` state so it is skipped on subsequent runs).
+- `full_refresh=True` (`--full-refresh`) bypasses `antigravity_ingestion_files`, re-parses all discovered databases, deletes any superseded lower-precedence `event_key` rows carried by promoted canonical rows, authoritatively upserts canonical events, and refreshes stored file states.
+- Incremental merge-preserving conflict updates retain higher-priority `discovery_source` (and paired `session_id`), maximum token counters with recomputed `total_tokens`, non-default `model_code`, non-null IDs via `COALESCE`, and earliest non-null `event_timestamp`.
+- Vectorized `UNNEST` upserts handle empty batches, all-`None` nullable columns, and legacy tables migrated via `ALTER TABLE ... ADD COLUMN IF NOT EXISTS model_id BIGINT`.
 - A run with no discovered databases preserves existing rows in the event table.
-- A run where any database fails preserves the prior event table unchanged.
-- Counters and failed-path output correctly distinguish successful and failed databases.
+- A run where any database fails preserves both `antigravity_usage_events` and `antigravity_ingestion_files` unchanged.
+- Counters and failed-path output correctly distinguish skipped, successful, and failed databases.
 - Repeated successful runs are idempotent.
 
 ## 14. Validation Queries
