@@ -44,6 +44,12 @@ uv sync --frozen
 
 ## Release Notes
 
+### 0.5.3
+
+- **New AntiGravity Model Mappings & Pricing Normalization:**
+  - Added numeric ID, placeholder, and display-name mappings for `gemini-4-neon` (`high`, `medium`, `low`, `xhigh`), `gemini-pro-orchestrator-neon` (`Orchestrator (Neon)`), and built-in `gemini-4-hydrogen` IDs (`1461`–`1464`).
+  - Added explicit parenthesized orchestrator matching (`Orchestrator (Argon)` and `Orchestrator (Neon)`) and extended Gemini pricing lookup to recognize `neon` variants (while `Orchestrator (Neon)` mixes underlying models and reports `$0.000000`).
+
 ### 0.5.2
 
 - **AntiGravity ACP Session Discovery & `GEMINI_HOME` Override:**
