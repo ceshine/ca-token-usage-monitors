@@ -7,7 +7,7 @@ from .errors import (
     ProtobufParseError,
     AntiGravityIngestionError,
 )
-from .schemas import RawUsageEvent, UsageEventRow, IngestionCounters, DiscoveredDatabase
+from .schemas import RawUsageEvent, UsageEventRow, IngestionCounters, DiscoveredDatabase, IngestionFileState
 from .service import IngestionService
 from .repository import IngestionRepository
 
@@ -16,6 +16,7 @@ __all__ = [
     "DiscoveredDatabase",
     "DiscoveryError",
     "IngestionCounters",
+    "IngestionFileState",
     "IngestionRepository",
     "IngestionService",
     "InvalidDataError",

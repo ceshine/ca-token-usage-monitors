@@ -64,11 +64,24 @@ class UsageEventRow:
     model_id: int | None = None
 
 
+@dataclass(frozen=True)
+class IngestionFileState:
+    """Tracked filesystem metadata for an ingested AntiGravity SQLite database."""
+
+    database_path: str
+    discovery_source: str
+    file_size_bytes: int
+    file_mtime: datetime
+    wal_size_bytes: int | None = None
+    wal_mtime: datetime | None = None
+
+
 @dataclass
 class IngestionCounters:
     """Ingestion counters and execution status emitted by IngestionService."""
 
     databases_discovered: int = 0
+    databases_skipped_unchanged: int = 0
     databases_parsed: int = 0
     databases_failed: int = 0
     raw_events_extracted: int = 0

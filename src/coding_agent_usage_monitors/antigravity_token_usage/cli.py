@@ -46,11 +46,16 @@ def ingest_command(
         "-s",
         help="Custom root directory or comma-separated list of roots for AntiGravity databases.",
     ),
+    full_refresh: bool = typer.Option(
+        False,
+        "--full-refresh",
+        help="Bypass file-state cache and re-ingest all discovered AntiGravity databases.",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable info-level logging."),
 ) -> None:
     """Ingest AntiGravity SQLite conversation databases into DuckDB."""
     _configure_logging(verbose)
-    counters = _run_ingestion(database_path=database_path, data_dir=data_dir)
+    counters = _run_ingestion(database_path=database_path, data_dir=data_dir, full_refresh=full_refresh)
     _emit_summary(counters)
     if counters.databases_failed > 0:
         raise typer.Exit(code=1)
@@ -97,12 +102,18 @@ def stats_command(
     render_daily_usage_statistics(report, Console())
 
 
-def _run_ingestion(database_path: Path, data_dir: str | None = None) -> IngestionCounters:
+def _run_ingestion(
+    database_path: Path,
+    data_dir: str | None = None,
+    full_refresh: bool = False,
+) -> IngestionCounters:
     """Run ingestion workflow and return execution counters.
 
     Args:
         database_path (Path): Path to output DuckDB database.
         data_dir (str | None, optional): Optional override root or comma-separated roots. Defaults to None.
+        full_refresh (bool, optional): Whether to bypass file-state skipping and re-ingest all databases.
+            Defaults to False.
 
     Returns:
         IngestionCounters: Ingestion performance and error counters.
@@ -114,7 +125,7 @@ def _run_ingestion(database_path: Path, data_dir: str | None = None) -> Ingestio
     try:
         service = IngestionService(repository=repository)
         override_env = {"ANTIGRAVITY_DATA_DIR": data_dir} if data_dir is not None else None
-        counters = service.ingest(override_env=override_env)
+        counters = service.ingest(override_env=override_env, full_refresh=full_refresh)
         LOGGER.info("Finished ingesting AntiGravity conversation databases.")
         return counters
     finally:
@@ -211,6 +222,7 @@ def _emit_summary(counters: IngestionCounters) -> None:
     typer.echo("\nSummary:")
     summary_lines = [
         f"databases_discovered={counters.databases_discovered}",
+        f"databases_skipped_unchanged={counters.databases_skipped_unchanged}",
         f"databases_parsed={counters.databases_parsed}",
         f"databases_failed={counters.databases_failed}",
         f"raw_events_extracted={counters.raw_events_extracted}",

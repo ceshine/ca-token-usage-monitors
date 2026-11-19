@@ -29,13 +29,17 @@ Useful options:
 
 - `--database-path`, `-d`: Path to the DuckDB database file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`, or `$XDG_DATA_HOME/coding-agent-token-monitors/token_usage.duckdb` when `XDG_DATA_HOME` is set).
 - `--data-dir`, `-s`: Custom root directory or comma-separated list of roots for AntiGravity databases (overrides `ANTIGRAVITY_DATA_DIR` and replaces default discovery roots).
+- `--full-refresh`: Bypass the `antigravity_ingestion_files` file-state cache and re-ingest all discovered databases (including superseded-key cleanup and full global deduplication).
 - `--verbose`, `-v`: Enable info-level logs.
 
 Examples:
 
 ```bash
-# Ingest from auto-discovered AntiGravity conversation directories
+# Ingest from auto-discovered AntiGravity conversation directories (incremental by default)
 uv run agy-token-usage ingest
+
+# Force a full re-ingestion of all discovered databases
+uv run agy-token-usage ingest --full-refresh
 
 # Ingest from a custom AntiGravity data directory or comma-separated roots
 uv run agy-token-usage ingest --data-dir /path/to/antigravity-data
@@ -45,7 +49,7 @@ uv run agy-token-usage ingest -s /path/to/root-a,/path/to/root-b
 uv run agy-token-usage ingest --database-path data/token_usage.duckdb
 ```
 
-After ingestion, the command prints an ingestion summary (`databases_discovered`, `databases_parsed`, `databases_failed`, `raw_events_extracted`, `canonical_events_written`, `duplicate_events_merged`, and `missing_optional_tables`). If any database fails to parse, the command prints the `failed_database` paths, leaves the DuckDB table unchanged, and exits with code `1`. Otherwise, it prints daily token usage and cost statistics for the last 7 days.
+After ingestion, the command prints an ingestion summary (`databases_discovered`, `databases_skipped_unchanged`, `databases_parsed`, `databases_failed`, `raw_events_extracted`, `canonical_events_written`, `duplicate_events_merged`, and `missing_optional_tables`). If any database fails to parse, the command prints the `failed_database` paths, leaves the DuckDB tables unchanged, and exits with code `1`. Otherwise, it prints daily token usage and cost statistics for the last 7 days.
 
 ---
 
@@ -104,7 +108,8 @@ For each event, cost is calculated across input tokens, combined output and reas
 - **Model Resolution:** Both the normalized `model_code` and raw numeric `model_id` are extracted and stored in DuckDB so historical records can be re-normalized if numeric model ID mappings are updated later. When `ModelUsage.model_id` is absent, effort-qualified display names (e.g., `gemini-3.8-flash-high`) are preferred over bare internal slugs (e.g., `gemini-3.8-flash-n`).
 - **Global Deduplication:** Candidate events across rows, tables, and databases are deduplicated by identity keys in preference order (`response:<response_id>`, `provider:<provider_assigned_message_id>`, `message:<message_id>`, and for primary records lacking those `ModelUsage` IDs, `request:<session_id>:<request_id>`), including transitive matches. Identical anonymous retry mirrors within a row are suppressed, while distinct retries and events without any identity key are kept separate via fallback keys. Merged duplicates take the maximum of each token counter, prefer the highest-priority `discovery_source`, and select the highest-ranked (or earliest, on tie) timestamp.
 
-### Transactional Upsert
+### Incremental Ingestion and Transactional Upsert
 
-- **All-or-Nothing Parsing:** If any discovered SQLite database fails to open or parse, ingestion aborts without modifying DuckDB.
-- **Idempotent Persistence:** On success, canonical events are written to `antigravity_usage_events` in a single DuckDB transaction using `INSERT ... ON CONFLICT (event_key) DO UPDATE`, preserving historical events even if the original `.db` session files are later removed.
+- **WAL-Aware File Bookkeeping:** Source `.db` files and their optional SQLite `-wal` sidecars are tracked in `antigravity_ingestion_files` (capturing size, mtime, and `discovery_source` before opening SQLite). Unchanged databases are skipped on normal runs; `--full-refresh` bypasses the cache.
+- **All-or-Nothing Parsing:** If any selected SQLite database fails to stat, open, or parse, ingestion aborts without modifying either `antigravity_usage_events` or `antigravity_ingestion_files`.
+- **Vectorized Idempotent Persistence:** On success, canonical events and file states are written atomically in a single DuckDB transaction using vectorized `UNNEST` upserts (`INSERT ... SELECT UNNEST(...) ON CONFLICT (event_key) DO UPDATE`). Incremental runs apply merge-preserving conflict rules, while `--full-refresh` removes superseded lower-precedence keys and authoritatively refreshes conflicting rows, preserving historical events even if the original `.db` session files are later removed.

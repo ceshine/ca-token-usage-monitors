@@ -63,10 +63,46 @@ def test_ingest_command_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     assert result.exit_code == 0
     assert "databases_discovered=1" in result.stdout
+    assert "databases_skipped_unchanged=0" in result.stdout
     assert "databases_parsed=1" in result.stdout
     assert "databases_failed=0" in result.stdout
     assert "canonical_events_written=1" in result.stdout
     assert "Statistics (last 7 days):" in result.stdout
+
+    # Second run skips unchanged database
+    result2 = runner.invoke(
+        TYPER_APP,
+        [
+            "ingest",
+            "--data-dir",
+            str(db_dir),
+            "--database-path",
+            str(database_path),
+        ],
+    )
+    assert result2.exit_code == 0
+    assert "databases_discovered=1" in result2.stdout
+    assert "databases_skipped_unchanged=1" in result2.stdout
+    assert "databases_parsed=0" in result2.stdout
+    assert "canonical_events_written=0" in result2.stdout
+
+    # --full-refresh bypasses file-state cache and re-parses
+    result3 = runner.invoke(
+        TYPER_APP,
+        [
+            "ingest",
+            "--data-dir",
+            str(db_dir),
+            "--database-path",
+            str(database_path),
+            "--full-refresh",
+        ],
+    )
+    assert result3.exit_code == 0
+    assert "databases_discovered=1" in result3.stdout
+    assert "databases_skipped_unchanged=0" in result3.stdout
+    assert "databases_parsed=1" in result3.stdout
+    assert "canonical_events_written=1" in result3.stdout
 
 
 def test_stats_command_prints_usage_and_costs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
