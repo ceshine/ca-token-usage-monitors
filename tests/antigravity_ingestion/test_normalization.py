@@ -38,20 +38,34 @@ def test_placeholder_1000_rule_and_placeholder_aliases() -> None:
     assert placeholder_name == "model_placeholder_m84"
     assert normalize_antigravity_model(placeholder_name) == "gemini-3-flash-preview"
 
-    # Verify placeholder aliases for m198, m322, m427/m437/m438, m525-m528, and m668
+    # Verify placeholder aliases for m198, m322, m427/m437/m438, m461-m468, m525-m528, m532-m535, m537, and m668
     assert normalize_antigravity_model("model_placeholder_m198") == "gemini-3.5-flash-lite"
     assert normalize_antigravity_model("model_placeholder_m322") == "gemini-3.8-flash-tiered"
     assert normalize_antigravity_model("model_placeholder_m427") == "gemini-4-carbon-high"
     assert normalize_antigravity_model("model_placeholder_m437") == "gemini-4-carbon-medium"
     assert normalize_antigravity_model("model_placeholder_m438") == "gemini-4-carbon-low"
+    assert normalize_antigravity_model("model_placeholder_m461") == "gemini-4-hydrogen-high"
+    assert normalize_antigravity_model("model_placeholder_m462") == "gemini-4-hydrogen-medium"
+    assert normalize_antigravity_model("model_placeholder_m463") == "gemini-4-hydrogen-low"
+    assert normalize_antigravity_model("model_placeholder_m464") == "gemini-4-hydrogen-xhigh"
+    assert normalize_antigravity_model("model_placeholder_m465") == "gemini-4-neon-low"
+    assert normalize_antigravity_model("model_placeholder_m466") == "gemini-4-neon-medium"
+    assert normalize_antigravity_model("model_placeholder_m467") == "gemini-4-neon-high"
+    assert normalize_antigravity_model("model_placeholder_m468") == "gemini-4-neon-xhigh"
     assert normalize_antigravity_model("model_placeholder_m525") == "gemini-4-hydrogen-high"
     assert normalize_antigravity_model("model_placeholder_m526") == "gemini-4-hydrogen-medium"
     assert normalize_antigravity_model("model_placeholder_m527") == "gemini-4-hydrogen-low"
     assert normalize_antigravity_model("model_placeholder_m528") == "gemini-4-hydrogen-xhigh"
+    assert normalize_antigravity_model("model_placeholder_m532") == "gemini-4-neon-high"
+    assert normalize_antigravity_model("model_placeholder_m533") == "gemini-4-neon-medium"
+    assert normalize_antigravity_model("model_placeholder_m534") == "gemini-4-neon-low"
+    assert normalize_antigravity_model("model_placeholder_m535") == "gemini-4-neon-xhigh"
+    assert normalize_antigravity_model("model_placeholder_m537") == "gemini-pro-orchestrator-neon"
     assert normalize_antigravity_model("model_placeholder_m668") == "gemini-pro-orchestrator-g1-pro"
     assert normalize_antigravity_model("Gemini 3.5 Flash Lite") == "gemini-3.5-flash-lite"
     assert normalize_antigravity_model("gemini-3.8-flash-tiered") == "gemini-3.8-flash-tiered"
     assert normalize_antigravity_model("Orchestrator (Argon)") == "gemini-pro-orchestrator-g1-pro"
+    assert normalize_antigravity_model("Orchestrator (Neon)") == "gemini-pro-orchestrator-neon"
 
 
 def test_gemini_internal_model_fallback() -> None:
@@ -78,7 +92,7 @@ def test_candidate_usage_model_id_overrides_raw_name() -> None:
 
 
 def test_parenthesized_effort_aliases() -> None:
-    """Verify parenthesized effort aliases for Gemini Flash/Argon/Hydrogen/Carbon and Claude 5.5."""
+    """Verify parenthesized effort aliases for Gemini Flash/Argon/Hydrogen/Carbon/Neon and Claude 5.5."""
     assert normalize_antigravity_model("gemini 3.6 flash (high)") == "gemini-3.6-flash-high"
     assert normalize_antigravity_model("Gemini 3.7 Flash (Medium)") == "gemini-3.7-flash-medium"
     assert normalize_antigravity_model("GEMINI 3.8 FLASH (LOW)") == "gemini-3.8-flash-low"
@@ -92,6 +106,10 @@ def test_parenthesized_effort_aliases() -> None:
     assert normalize_antigravity_model("Gemini 4 Carbon (High)") == "gemini-4-carbon-high"
     assert normalize_antigravity_model("Gemini 4 Carbon (Medium)") == "gemini-4-carbon-medium"
     assert normalize_antigravity_model("Gemini 4 Carbon (Low)") == "gemini-4-carbon-low"
+    assert normalize_antigravity_model("Gemini 4 Neon (XHigh)") == "gemini-4-neon-xhigh"
+    assert normalize_antigravity_model("Gemini 4 Neon (High)") == "gemini-4-neon-high"
+    assert normalize_antigravity_model("Gemini 4 Neon (Medium)") == "gemini-4-neon-medium"
+    assert normalize_antigravity_model("Gemini 4 Neon (Low)") == "gemini-4-neon-low"
     assert normalize_antigravity_model("Claude Opus 5.5 (Low)") == "claude-opus-5-5-low"
     assert normalize_antigravity_model("Claude Opus 5.5 (Max)") == "claude-opus-5-5-max"
     assert normalize_antigravity_model("Claude Sonnet 5.5 (Medium)") == "claude-sonnet-5-5-medium"

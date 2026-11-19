@@ -451,10 +451,15 @@ Numeric IDs resolve through this mapping:
 | `1427` | `gemini-4-carbon-high` |
 | `1437` | `gemini-4-carbon-medium` |
 | `1438` | `gemini-4-carbon-low` |
-| `1525` | `gemini-4-hydrogen-high` |
-| `1526` | `gemini-4-hydrogen-medium` |
-| `1527` | `gemini-4-hydrogen-low` |
-| `1528` | `gemini-4-hydrogen-xhigh` |
+| `1461`, `1525` | `gemini-4-hydrogen-high` |
+| `1462`, `1526` | `gemini-4-hydrogen-medium` |
+| `1463`, `1527` | `gemini-4-hydrogen-low` |
+| `1464`, `1528` | `gemini-4-hydrogen-xhigh` |
+| `1465`, `1534` | `gemini-4-neon-low` |
+| `1466`, `1533` | `gemini-4-neon-medium` |
+| `1467`, `1532` | `gemini-4-neon-high` |
+| `1468`, `1535` | `gemini-4-neon-xhigh` |
+| `1537` | `gemini-pro-orchestrator-neon` |
 | `1668` | `gemini-pro-orchestrator-g1-pro` |
 | Unlisted ID below `1000` | `antigravity-model-{model_id}` |
 | `1000+` | `model_placeholder_m{model_id - 1000}` |
@@ -462,21 +467,24 @@ Numeric IDs resolve through this mapping:
 Normalize a resolved model string as follows:
 
 1. Trim surrounding whitespace. An empty result is missing.
-2. Match the lowercased string against the parenthesized effort aliases below.
-3. If no parenthesized effort alias matched, discard the first `(` and everything after it, then trim the remaining base string and match it against the base aliases below.
+2. Match the lowercased string against the parenthesized effort and orchestrator aliases below.
+3. If no parenthesized alias matched, discard the first `(` and everything after it, then trim the remaining base string and match it against the base aliases below.
 4. If still unmatched, replace ASCII spaces with hyphens. Return that converted value only when it begins with `gemini-`, `claude-`, or `gpt-`; otherwise preserve the trimmed original string, including its original case and punctuation.
 
-Parenthesized effort aliases match Gemini (`flash`, `argon`, `hydrogen`, or `carbon` with effort `xhigh`, `high`, `medium`, or `low`) and Claude (`opus` or `sonnet` with dotted version and effort `low`, `medium`, `high`, or `max`):
+Parenthesized aliases match Gemini (`flash`, `argon`, `hydrogen`, `carbon`, or `neon` with effort `xhigh`, `high`, `medium`, or `low`), Claude (`opus` or `sonnet` with dotted version and effort `low`, `medium`, `high`, or `max`), and Orchestrator variants (`argon` or `neon`):
 
 ```text
-gemini <version> <flash|argon|hydrogen|carbon> (<xhigh|high|medium|low>) -> gemini-<version>-<flash|argon|hydrogen|carbon>-<effort>
+gemini <version> <flash|argon|hydrogen|carbon|neon> (<xhigh|high|medium|low>) -> gemini-<version>-<flash|argon|hydrogen|carbon|neon>-<effort>
 claude <opus|sonnet> <major.minor> (<low|medium|high|max>) -> claude-<opus|sonnet>-<major-minor>-<effort>
+orchestrator (argon) -> gemini-pro-orchestrator-g1-pro
+orchestrator (neon) -> gemini-pro-orchestrator-neon
 ```
 
 Base aliases are:
 
 | Raw lowercased base | Canonical model code |
 | --- | --- |
+| `gemini 4 neon`, `gemini 4 neon thinking` | `gemini-4-neon` |
 | `gemini 4 hydrogen`, `gemini 4 hydrogen thinking` | `gemini-4-hydrogen` |
 | `gemini 4 carbon`, `gemini 4 carbon thinking` | `gemini-4-carbon` |
 | `gemini 4 argon`, `gemini 4 argon thinking` | `gemini-4-argon` |
@@ -501,10 +509,15 @@ Base aliases are:
 | `gemini 1.5 flash` | `gemini-1.5-flash` |
 | `gemini 1.5 pro` | `gemini-1.5-pro` |
 | `model_placeholder_m668` | `gemini-pro-orchestrator-g1-pro` |
-| `model_placeholder_m528` | `gemini-4-hydrogen-xhigh` |
-| `model_placeholder_m527` | `gemini-4-hydrogen-low` |
-| `model_placeholder_m526` | `gemini-4-hydrogen-medium` |
-| `model_placeholder_m525` | `gemini-4-hydrogen-high` |
+| `model_placeholder_m537` | `gemini-pro-orchestrator-neon` |
+| `model_placeholder_m468`, `model_placeholder_m535` | `gemini-4-neon-xhigh` |
+| `model_placeholder_m465`, `model_placeholder_m534` | `gemini-4-neon-low` |
+| `model_placeholder_m466`, `model_placeholder_m533` | `gemini-4-neon-medium` |
+| `model_placeholder_m467`, `model_placeholder_m532` | `gemini-4-neon-high` |
+| `model_placeholder_m464`, `model_placeholder_m528` | `gemini-4-hydrogen-xhigh` |
+| `model_placeholder_m463`, `model_placeholder_m527` | `gemini-4-hydrogen-low` |
+| `model_placeholder_m462`, `model_placeholder_m526` | `gemini-4-hydrogen-medium` |
+| `model_placeholder_m461`, `model_placeholder_m525` | `gemini-4-hydrogen-high` |
 | `model_placeholder_m438` | `gemini-4-carbon-low` |
 | `model_placeholder_m437` | `gemini-4-carbon-medium` |
 | `model_placeholder_m427` | `gemini-4-carbon-high` |
@@ -569,7 +582,7 @@ Base aliases are:
 | `claude 3.5 haiku` | `claude-3-5-haiku` |
 | `claude 3 opus` | `claude-3-opus` |
 
-Note that `Orchestrator (Argon)` (`gemini-pro-orchestrator-g1-pro`) is a mixture of different underlying models, so its cost cannot be estimated from its token usage. Because only this single orchestrator variant currently exists, discarding the parenthesized qualifier maps `orchestrator` directly to `gemini-pro-orchestrator-g1-pro`.
+Note that `Orchestrator (Argon)` (`gemini-pro-orchestrator-g1-pro`) and `Orchestrator (Neon)` (`gemini-pro-orchestrator-neon`) each use a mixture of different underlying models, so their costs cannot be estimated from token usage. Parenthesized orchestrator names are matched explicitly before stripping qualifiers, while bare `orchestrator` falls back to `gemini-pro-orchestrator-g1-pro`.
 
 The numeric provider ID is retained as `provider_id`. Known source values are `3` (Vertex AI), `24` (Gemini), and `30` (Evergreen), but no provider display-name column is needed for ingestion.
 

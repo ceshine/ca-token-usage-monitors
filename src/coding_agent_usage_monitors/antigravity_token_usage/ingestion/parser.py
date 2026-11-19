@@ -83,14 +83,29 @@ NUMERIC_MODEL_MAP: dict[int, str] = {
     1427: "gemini-4-carbon-high",
     1437: "gemini-4-carbon-medium",
     1438: "gemini-4-carbon-low",
+    1461: "gemini-4-hydrogen-high",
+    1462: "gemini-4-hydrogen-medium",
+    1463: "gemini-4-hydrogen-low",
+    1464: "gemini-4-hydrogen-xhigh",
+    1465: "gemini-4-neon-low",
+    1466: "gemini-4-neon-medium",
+    1467: "gemini-4-neon-high",
+    1468: "gemini-4-neon-xhigh",
     1525: "gemini-4-hydrogen-high",
     1526: "gemini-4-hydrogen-medium",
     1527: "gemini-4-hydrogen-low",
     1528: "gemini-4-hydrogen-xhigh",
+    1532: "gemini-4-neon-high",
+    1533: "gemini-4-neon-medium",
+    1534: "gemini-4-neon-low",
+    1535: "gemini-4-neon-xhigh",
+    1537: "gemini-pro-orchestrator-neon",
     1668: "gemini-pro-orchestrator-g1-pro",
 }
 
 BASE_ALIASES: dict[str, str] = {
+    "gemini 4 neon": "gemini-4-neon",
+    "gemini 4 neon thinking": "gemini-4-neon",
     "gemini 4 hydrogen": "gemini-4-hydrogen",
     "gemini 4 hydrogen thinking": "gemini-4-hydrogen",
     "gemini 4 carbon": "gemini-4-carbon",
@@ -128,10 +143,23 @@ BASE_ALIASES: dict[str, str] = {
     "gemini 1.5 flash": "gemini-1.5-flash",
     "gemini 1.5 pro": "gemini-1.5-pro",
     "model_placeholder_m668": "gemini-pro-orchestrator-g1-pro",
+    "model_placeholder_m537": "gemini-pro-orchestrator-neon",
+    "model_placeholder_m535": "gemini-4-neon-xhigh",
+    "model_placeholder_m534": "gemini-4-neon-low",
+    "model_placeholder_m533": "gemini-4-neon-medium",
+    "model_placeholder_m532": "gemini-4-neon-high",
     "model_placeholder_m528": "gemini-4-hydrogen-xhigh",
     "model_placeholder_m527": "gemini-4-hydrogen-low",
     "model_placeholder_m526": "gemini-4-hydrogen-medium",
     "model_placeholder_m525": "gemini-4-hydrogen-high",
+    "model_placeholder_m468": "gemini-4-neon-xhigh",
+    "model_placeholder_m467": "gemini-4-neon-high",
+    "model_placeholder_m466": "gemini-4-neon-medium",
+    "model_placeholder_m465": "gemini-4-neon-low",
+    "model_placeholder_m464": "gemini-4-hydrogen-xhigh",
+    "model_placeholder_m463": "gemini-4-hydrogen-low",
+    "model_placeholder_m462": "gemini-4-hydrogen-medium",
+    "model_placeholder_m461": "gemini-4-hydrogen-high",
     "model_placeholder_m438": "gemini-4-carbon-low",
     "model_placeholder_m437": "gemini-4-carbon-medium",
     "model_placeholder_m427": "gemini-4-carbon-high",
@@ -216,13 +244,21 @@ BASE_ALIASES: dict[str, str] = {
 }
 
 EFFORT_REGEX: re.Pattern[str] = re.compile(
-    r"^gemini\s+([3-9](?:\.[0-9]+)?)\s+(flash|argon|hydrogen|carbon)\s*\((xhigh|high|medium|low)\)$",
+    r"^gemini\s+([3-9](?:\.[0-9]+)?)\s+(flash|argon|hydrogen|carbon|neon)\s*\((xhigh|high|medium|low)\)$",
     re.IGNORECASE,
 )
 CLAUDE_EFFORT_REGEX: re.Pattern[str] = re.compile(
     r"^claude\s+(opus|sonnet)\s+([0-9]+\.[0-9]+)\s*\((low|medium|high|max)\)$",
     re.IGNORECASE,
 )
+ORCHESTRATOR_REGEX: re.Pattern[str] = re.compile(
+    r"^orchestrator\s*\(([^)]+)\)$",
+    re.IGNORECASE,
+)
+ORCHESTRATOR_VARIANT_MAP: dict[str, str] = {
+    "argon": "gemini-pro-orchestrator-g1-pro",
+    "neon": "gemini-pro-orchestrator-neon",
+}
 
 
 @dataclass(frozen=True)
@@ -277,6 +313,12 @@ def normalize_antigravity_model(model_name: str | None) -> str | None:
             claude_match.group(3).lower(),
         )
         return f"claude-{family}-{version}-{effort}"
+
+    orchestrator_match = ORCHESTRATOR_REGEX.match(trimmed)
+    if orchestrator_match:
+        variant = orchestrator_match.group(1).strip().lower()
+        if variant in ORCHESTRATOR_VARIANT_MAP:
+            return ORCHESTRATOR_VARIANT_MAP[variant]
 
     base = trimmed.split("(")[0].strip()
     base_lower = base.lower()
