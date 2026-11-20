@@ -113,3 +113,7 @@ For each event, cost is calculated across input tokens, combined output and reas
 - **WAL-Aware File Bookkeeping:** Source `.db` files and their optional SQLite `-wal` sidecars are tracked in `antigravity_ingestion_files` (capturing size, mtime, and `discovery_source` before opening SQLite). Unchanged databases are skipped on normal runs; `--full-refresh` bypasses the cache.
 - **All-or-Nothing Parsing:** If any selected SQLite database fails to stat, open, or parse, ingestion aborts without modifying either `antigravity_usage_events` or `antigravity_ingestion_files`.
 - **Vectorized Idempotent Persistence:** On success, canonical events and file states are written atomically in a single DuckDB transaction using vectorized `UNNEST` upserts (`INSERT ... SELECT UNNEST(...) ON CONFLICT (event_key) DO UPDATE`). Incremental runs apply merge-preserving conflict rules, while `--full-refresh` removes superseded lower-precedence keys and authoritatively refreshes conflicting rows, preserving historical events even if the original `.db` session files are later removed.
+
+### Maintaining Model Mappings
+
+When new AntiGravity models are released or unmapped `model_placeholder_m<N>` / `antigravity-model-<N>` codes appear in usage stats, use the [antigravity-model-mapping skill](./skills/antigravity-model-mapping/SKILL.md) to identify numeric `model_id`-to-name mappings by inspecting the `agy` CLI binary, local AntiGravity SQLite conversation databases, and DuckDB, then update the parser, pricing patterns, docs, tests, and persisted DuckDB rows.
