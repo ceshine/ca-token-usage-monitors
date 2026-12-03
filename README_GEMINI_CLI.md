@@ -50,7 +50,7 @@ Useful options:
 
 *   `--all-active`: Include all currently active tracked sources from the database.
 *   `--auto-deactivate`: With `--all-active`, automatically mark missing active sources as inactive.
-*   `-d`, `--database-path PATH`: DuckDB file path (default: `data/token_usage.duckdb`).
+*   `-d`, `--database-path PATH`: DuckDB file path (see [Default Database Location](./README.md#default-database-location)).
 *   `--enable-archiving`: Archive raw `telemetry.log` files when preprocessing selected input paths.
 *   `--log-simplify-level INTEGER`: Simplification level used while preprocessing `telemetry.log` files (0-3, default: 1).
 
@@ -92,7 +92,7 @@ uv run gemini-token-usage stats [OPTIONS]
 
 Useful options:
 
-*   `-d`, `--database-path PATH`: DuckDB file path (default: `data/token_usage.duckdb`).
+*   `-d`, `--database-path PATH`: DuckDB file path (see [Default Database Location](./README.md#default-database-location)).
 *   `-tz`, `--timezone TEXT`: Timezone for daily grouping (e.g., `UTC`, `America/New_York`). Defaults to local system time.
 *   `--since TEXT`: Include only usage on/after a date (`YYYY-MM-DD`).
 

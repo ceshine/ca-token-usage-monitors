@@ -15,7 +15,7 @@ uv run opencode-token-usage ingest
 Useful options:
 
 - `--source-db`, `-s`: Path to the OpenCode SQLite database (default: `~/.local/share/opencode/opencode.db`).
-- `--database-path`, `-d`: Path to DuckDB file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--full-refresh`: Ignore the ingestion checkpoint and re-upsert all assistant rows.
 - `--verbose`, `-v`: Enable info-level logs.
 
@@ -44,7 +44,7 @@ uv run opencode-token-usage stats
 
 Useful options:
 
-- `--database-path`, `-d`: Path to DuckDB file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--timezone`, `-tz`: Timezone for daily grouping, e.g. `UTC` or `America/New_York`. Defaults to local system time.
 - `--since`: Include only usage on/after a date (`YYYY-MM-DD`).
 - `--until`: Include only usage before a date, exclusive (`YYYY-MM-DD`).

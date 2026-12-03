@@ -42,6 +42,16 @@ uv sync --frozen
 
 ---
 
+## Default Database Location
+
+All agent monitors share a single DuckDB database by default:
+
+- **Default path:** `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`
+- **XDG override:** `$XDG_DATA_HOME/coding-agent-token-monitors/token_usage.duckdb` when `XDG_DATA_HOME` is set
+- **CLI override:** Pass `--database-path` / `-d` to any `ingest` or `stats` command to use a custom DuckDB file path.
+
+---
+
 ## Release Notes
 
 ### 0.5.4

@@ -17,7 +17,7 @@ uv run pi-token-usage ingest
 Useful options:
 
 - `--source-dir`, `-s`: Path to the Pi agent sessions root directory (default: `~/.pi/agent/sessions`).
-- `--database-path`, `-d`: Path to the DuckDB database file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--full-refresh`: Bypass the file-state cache and per-session checkpoints to re-ingest and re-upsert every row.
 - `--verbose`, `-v`: Enable info-level logs.
 
@@ -48,7 +48,7 @@ uv run pi-token-usage stats
 
 Useful options:
 
-- `--database-path`, `-d`: Path to the DuckDB database file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--timezone`, `-tz`: Timezone for daily grouping (e.g. `UTC` or `America/New_York`). Defaults to the local system time.
 - `--since`: Include only usage on/after a date (`YYYY-MM-DD`).
 - `--until`: Include only usage before a date, exclusive (`YYYY-MM-DD`).

@@ -14,7 +14,7 @@ uv run codex-token-usage ingest
 
 Useful options:
 
-- `--database-path`, `-d`: Path to DuckDB file (default: `data/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--sessions-root`, `-s`: Codex sessions directory (default: `~/.codex/sessions`).
 - `--verbose`, `-v`: Enable info-level logs.
 
@@ -42,7 +42,7 @@ uv run codex-token-usage stats
 
 Useful options:
 
-- `--database-path`, `-d`: Path to DuckDB file (default: `data/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--timezone`, `-tz`: Timezone for daily grouping, e.g. `UTC` or `America/New_York`.
 - `--since`: Include usage on/after a date (`YYYY-MM-DD`).
 - `--verbose`, `-v`: Enable info-level logs.

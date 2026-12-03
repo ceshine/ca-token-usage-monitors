@@ -27,7 +27,7 @@ When `ANTIGRAVITY_DATA_DIR` is set (or `--data-dir` / `-s` is passed), its comma
 
 Useful options:
 
-- `--database-path`, `-d`: Path to the DuckDB database file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`, or `$XDG_DATA_HOME/coding-agent-token-monitors/token_usage.duckdb` when `XDG_DATA_HOME` is set).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--data-dir`, `-s`: Custom root directory or comma-separated list of roots for AntiGravity databases (overrides `ANTIGRAVITY_DATA_DIR` and replaces default discovery roots).
 - `--full-refresh`: Bypass the `antigravity_ingestion_files` file-state cache and re-ingest all discovered databases (including superseded-key cleanup and full global deduplication).
 - `--verbose`, `-v`: Enable info-level logs.
@@ -63,7 +63,7 @@ uv run agy-token-usage stats
 
 Useful options:
 
-- `--database-path`, `-d`: Path to the DuckDB database file (default: `~/.local/share/coding-agent-token-monitors/token_usage.duckdb`).
+- `--database-path`, `-d`: Path to the DuckDB database file (see [Default Database Location](./README.md#default-database-location)).
 - `--timezone`, `-tz`: Timezone for daily grouping (e.g., `UTC` or `America/New_York`). Defaults to local system time.
 - `--since`: Include only usage on/after a date (`YYYY-MM-DD`).
 - `--until`: Include only usage before a date, exclusive (`YYYY-MM-DD`).
