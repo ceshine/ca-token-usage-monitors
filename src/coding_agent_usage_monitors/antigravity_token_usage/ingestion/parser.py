@@ -100,10 +100,24 @@ NUMERIC_MODEL_MAP: dict[int, str] = {
     1534: "gemini-4-neon-low",
     1535: "gemini-4-neon-xhigh",
     1537: "gemini-pro-orchestrator-neon",
+    1556: "gemini-4-helium-high",
+    1557: "gemini-4-helium-medium",
+    1558: "gemini-4-helium-low",
+    1559: "gemini-4-helium-xhigh",
     1668: "gemini-pro-orchestrator-g1-pro",
 }
 
 BASE_ALIASES: dict[str, str] = {
+    "gemini 4 helium": "gemini-4-helium",
+    "gemini 4 helium thinking": "gemini-4-helium",
+    "gemini helium": "gemini-4-helium",
+    "gemini helium thinking": "gemini-4-helium",
+    "gemini-helium": "gemini-4-helium",
+    "gemini-helium-thinking": "gemini-4-helium",
+    "gemini-helium-xhigh": "gemini-4-helium-xhigh",
+    "gemini-helium-high": "gemini-4-helium-high",
+    "gemini-helium-medium": "gemini-4-helium-medium",
+    "gemini-helium-low": "gemini-4-helium-low",
     "gemini 4 neon": "gemini-4-neon",
     "gemini 4 neon thinking": "gemini-4-neon",
     "gemini 4 hydrogen": "gemini-4-hydrogen",
@@ -143,6 +157,10 @@ BASE_ALIASES: dict[str, str] = {
     "gemini 1.5 flash": "gemini-1.5-flash",
     "gemini 1.5 pro": "gemini-1.5-pro",
     "model_placeholder_m668": "gemini-pro-orchestrator-g1-pro",
+    "model_placeholder_m559": "gemini-4-helium-xhigh",
+    "model_placeholder_m558": "gemini-4-helium-low",
+    "model_placeholder_m557": "gemini-4-helium-medium",
+    "model_placeholder_m556": "gemini-4-helium-high",
     "model_placeholder_m537": "gemini-pro-orchestrator-neon",
     "model_placeholder_m535": "gemini-4-neon-xhigh",
     "model_placeholder_m534": "gemini-4-neon-low",
@@ -244,7 +262,11 @@ BASE_ALIASES: dict[str, str] = {
 }
 
 EFFORT_REGEX: re.Pattern[str] = re.compile(
-    r"^gemini\s+([3-9](?:\.[0-9]+)?)\s+(flash|argon|hydrogen|carbon|neon)\s*\((xhigh|high|medium|low)\)$",
+    r"^gemini\s+([3-9](?:\.[0-9]+)?)\s+(flash|argon|hydrogen|carbon|neon|helium)\s*\((xhigh|high|medium|low)\)$",
+    re.IGNORECASE,
+)
+GEMINI_HELIUM_EFFORT_REGEX: re.Pattern[str] = re.compile(
+    r"^gemini\s+helium\s*\((xhigh|high|medium|low)\)$",
     re.IGNORECASE,
 )
 CLAUDE_EFFORT_REGEX: re.Pattern[str] = re.compile(
@@ -304,6 +326,10 @@ def normalize_antigravity_model(model_name: str | None) -> str | None:
     if match:
         version, variant, effort = match.group(1), match.group(2).lower(), match.group(3).lower()
         return f"gemini-{version}-{variant}-{effort}"
+
+    helium_match = GEMINI_HELIUM_EFFORT_REGEX.match(trimmed)
+    if helium_match:
+        return f"gemini-4-helium-{helium_match.group(1).lower()}"
 
     claude_match = CLAUDE_EFFORT_REGEX.match(trimmed)
     if claude_match:

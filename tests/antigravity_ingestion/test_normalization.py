@@ -38,7 +38,7 @@ def test_placeholder_1000_rule_and_placeholder_aliases() -> None:
     assert placeholder_name == "model_placeholder_m84"
     assert normalize_antigravity_model(placeholder_name) == "gemini-3-flash-preview"
 
-    # Verify placeholder aliases for m198, m322, m427/m437/m438, m461-m468, m525-m528, m532-m535, m537, and m668
+    # Verify placeholder aliases for m198, m322, m427/m437/m438, m461-m468, m525-m528, m532-m535, m537, m556-m559, and m668
     assert normalize_antigravity_model("model_placeholder_m198") == "gemini-3.5-flash-lite"
     assert normalize_antigravity_model("model_placeholder_m322") == "gemini-3.8-flash-tiered"
     assert normalize_antigravity_model("model_placeholder_m427") == "gemini-4-carbon-high"
@@ -61,6 +61,10 @@ def test_placeholder_1000_rule_and_placeholder_aliases() -> None:
     assert normalize_antigravity_model("model_placeholder_m534") == "gemini-4-neon-low"
     assert normalize_antigravity_model("model_placeholder_m535") == "gemini-4-neon-xhigh"
     assert normalize_antigravity_model("model_placeholder_m537") == "gemini-pro-orchestrator-neon"
+    assert normalize_antigravity_model("model_placeholder_m556") == "gemini-4-helium-high"
+    assert normalize_antigravity_model("model_placeholder_m557") == "gemini-4-helium-medium"
+    assert normalize_antigravity_model("model_placeholder_m558") == "gemini-4-helium-low"
+    assert normalize_antigravity_model("model_placeholder_m559") == "gemini-4-helium-xhigh"
     assert normalize_antigravity_model("model_placeholder_m668") == "gemini-pro-orchestrator-g1-pro"
     assert normalize_antigravity_model("Gemini 3.5 Flash Lite") == "gemini-3.5-flash-lite"
     assert normalize_antigravity_model("gemini-3.8-flash-tiered") == "gemini-3.8-flash-tiered"
@@ -92,7 +96,7 @@ def test_candidate_usage_model_id_overrides_raw_name() -> None:
 
 
 def test_parenthesized_effort_aliases() -> None:
-    """Verify parenthesized effort aliases for Gemini Flash/Argon/Hydrogen/Carbon/Neon and Claude 5.5."""
+    """Verify parenthesized effort aliases for Gemini Flash/Argon/Hydrogen/Carbon/Neon/Helium and Claude 5.5."""
     assert normalize_antigravity_model("gemini 3.6 flash (high)") == "gemini-3.6-flash-high"
     assert normalize_antigravity_model("Gemini 3.7 Flash (Medium)") == "gemini-3.7-flash-medium"
     assert normalize_antigravity_model("GEMINI 3.8 FLASH (LOW)") == "gemini-3.8-flash-low"
@@ -110,6 +114,14 @@ def test_parenthesized_effort_aliases() -> None:
     assert normalize_antigravity_model("Gemini 4 Neon (High)") == "gemini-4-neon-high"
     assert normalize_antigravity_model("Gemini 4 Neon (Medium)") == "gemini-4-neon-medium"
     assert normalize_antigravity_model("Gemini 4 Neon (Low)") == "gemini-4-neon-low"
+    assert normalize_antigravity_model("Gemini 4 Helium (XHigh)") == "gemini-4-helium-xhigh"
+    assert normalize_antigravity_model("Gemini 4 Helium (High)") == "gemini-4-helium-high"
+    assert normalize_antigravity_model("Gemini 4 Helium (Medium)") == "gemini-4-helium-medium"
+    assert normalize_antigravity_model("Gemini 4 Helium (Low)") == "gemini-4-helium-low"
+    assert normalize_antigravity_model("Gemini Helium (XHigh)") == "gemini-4-helium-xhigh"
+    assert normalize_antigravity_model("Gemini Helium (High)") == "gemini-4-helium-high"
+    assert normalize_antigravity_model("Gemini Helium (Medium)") == "gemini-4-helium-medium"
+    assert normalize_antigravity_model("Gemini Helium (Low)") == "gemini-4-helium-low"
     assert normalize_antigravity_model("Claude Opus 5.5 (Low)") == "claude-opus-5-5-low"
     assert normalize_antigravity_model("Claude Opus 5.5 (Max)") == "claude-opus-5-5-max"
     assert normalize_antigravity_model("Claude Sonnet 5.5 (Medium)") == "claude-sonnet-5-5-medium"
@@ -122,6 +134,8 @@ def test_base_aliases_coverage() -> None:
         assert normalize_antigravity_model(raw_alias) == expected
     assert normalize_antigravity_model("gemini-3.8-flash-n") == "gemini-3.8-flash"
     assert normalize_antigravity_model("gemini-4-argon-trial") == "gemini-4-argon"
+    assert normalize_antigravity_model("Gemini Helium Thinking") == "gemini-4-helium"
+    assert normalize_antigravity_model("gemini-helium-thinking") == "gemini-4-helium"
 
 
 def test_recognized_family_fallback_and_unrecognized_preservation() -> None:
