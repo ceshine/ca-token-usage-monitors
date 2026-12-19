@@ -16,6 +16,9 @@ from .repository import StatsRepository
 _GEMINI_EFFORT_MODEL_PATTERN = re.compile(
     r"^(gemini-\d+(?:\.\d+)?-(?:flash|pro|argon|hydrogen|carbon|neon|helium))(?:-(?:thinking|xhigh|high|medium|low|extra-low|tiered))$"
 )
+_PRICING_FALLBACK_KEY_MAP: dict[str, str] = {
+    "google/gemini-4-helium": "google/gemini-helium",
+}
 _CLAUDE_VERSION_FIRST_PATTERN = re.compile(r"^claude-(\d+(?:[.-]\d+)?)-(opus|sonnet|haiku)$")
 _CLAUDE_EFFORT_MODEL_PATTERN = re.compile(r"^(claude-(?:opus|sonnet|haiku)-\d+(?:-\d+)?)(?:-(?:low|medium|high|max))$")
 
@@ -173,4 +176,11 @@ def _resolve_model_price_spec(model_code: str, price_spec: dict[str, Any]) -> di
     if resolved_name is None:
         return {}
     resolved = price_spec.get(resolved_name)
-    return resolved if isinstance(resolved, dict) else {}
+    if isinstance(resolved, dict):
+        return resolved
+    fallback_name = _PRICING_FALLBACK_KEY_MAP.get(resolved_name)
+    if fallback_name is not None:
+        fallback = price_spec.get(fallback_name)
+        if isinstance(fallback, dict):
+            return fallback
+    return {}

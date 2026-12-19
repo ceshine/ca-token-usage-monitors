@@ -25,6 +25,7 @@ def test_resolve_pricing_model_name_normalizes_antigravity_model_codes() -> None
     assert resolve_pricing_model_name("gemini-4-carbon-medium") == "google/gemini-4-carbon"
     assert resolve_pricing_model_name("gemini-4-neon-medium") == "google/gemini-4-neon"
     assert resolve_pricing_model_name("gemini-4-neon-xhigh") == "google/gemini-4-neon"
+    assert resolve_pricing_model_name("gemini-4-helium") == "google/gemini-4-helium"
     assert resolve_pricing_model_name("gemini-4-helium-high") == "google/gemini-4-helium"
     assert resolve_pricing_model_name("gemini-4-helium-medium") == "google/gemini-4-helium"
     assert resolve_pricing_model_name("gemini-4-helium-low") == "google/gemini-4-helium"
@@ -60,6 +61,36 @@ def test_calculate_event_cost_uses_normalized_gemini_price_and_cache_categories(
     }
 
     assert calculate_event_cost(event, price_spec) == pytest.approx(141.0)
+
+
+def test_calculate_event_cost_falls_back_for_gemini_4_helium() -> None:
+    """Helium cost lookup should prefer canonical google/gemini-4-helium and fall back to google/gemini-helium."""
+    event = TokenUsageEvent(
+        model_code="gemini-4-helium-high",
+        event_timestamp=datetime(2026, 12, 19, tzinfo=UTC),
+        input_tokens=100,
+        output_tokens=10,
+        reasoning_tokens=5,
+        cache_creation_tokens=0,
+        cache_read_tokens=20,
+    )
+    fallback_spec = {
+        "google/gemini-helium": {
+            "input_cost_per_token": 1.0,
+            "output_cost_per_token": 2.0,
+            "cache_read_input_token_cost": 0.5,
+        }
+    }
+    assert calculate_event_cost(event, fallback_spec) == pytest.approx(140.0)
+
+    canonical_spec = fallback_spec | {
+        "google/gemini-4-helium": {
+            "input_cost_per_token": 3.0,
+            "output_cost_per_token": 4.0,
+            "cache_read_input_token_cost": 1.0,
+        }
+    }
+    assert calculate_event_cost(event, canonical_spec) == pytest.approx(380.0)
 
 
 def test_calculate_event_cost_returns_zero_for_unsupported_model_family() -> None:
