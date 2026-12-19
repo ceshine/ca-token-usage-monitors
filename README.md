@@ -54,6 +54,17 @@ All agent monitors share a single DuckDB database by default:
 
 ## Release Notes
 
+### 0.5.5
+
+- **New AntiGravity Model Mappings & Pricing Fallback:**
+  - Added numeric ID (`1556`–`1559`), placeholder (`model_placeholder_m556`–`m559`), and display-name/alias mappings for `gemini-4-helium` (`high`, `medium`, `low`, `xhigh`), including versionless display names (e.g. `Gemini Helium (High)`) and `thinking` variants.
+  - Extended Gemini pricing lookup to recognize `helium` variants and added a fallback from `google/gemini-4-helium` to `google/gemini-helium` while keeping the canonical pricing key when present in `models.dev`.
+- **DuckDB Database Merging Script:**
+  - Added `scripts/merge_dbs.py` to merge two token usage DuckDB databases from different machines into a fresh output file without mutating either input, with schema drift validation (plus lossless defaults for known historical migrations), per-tool merge/conflict rules, atomic swap with stale `.wal` cleanup on `--overwrite`, and `--yes` confirmation bypass for discarding secondary Gemini tables.
+- **Documentation & Tooling:**
+  - Centralized the shared default DuckDB location documentation in [Default Database Location](#default-database-location) and linked all six per-agent guides to it.
+  - Added the `antigravity-model-mapping` skill (and `.agents/skills/antigravity-model-mapping` symlink) for discovering and auditing AntiGravity model ID mappings.
+
 ### 0.5.4
 
 - **AntiGravity Incremental Ingestion & Vectorized DuckDB Upserts:**
