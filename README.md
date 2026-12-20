@@ -54,6 +54,11 @@ All agent monitors share a single DuckDB database by default:
 
 ## Release Notes
 
+### 0.5.6
+
+- **AntiGravity Stats `discovery_source` Filtering:**
+  - Added repeatable and comma-separated `--source` / `--discovery-source` / `-s` options to `agy-token-usage stats` to filter aggregated daily usage and cost statistics by `discovery_source` (`default`, `cli`, `ide`, `acp`, `backup`, `config`, `env`).
+
 ### 0.5.5
 
 - **New AntiGravity Model Mappings & Pricing Fallback:**
