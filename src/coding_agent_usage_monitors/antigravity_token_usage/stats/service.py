@@ -7,11 +7,12 @@ from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 from collections import defaultdict
 from typing import Any
+from collections.abc import Sequence
 
 from coding_agent_usage_monitors.common.model_pricing import get_price_spec
 
 from .schemas import UsageStats, TokenUsageEvent, DailyUsageStatistics
-from .repository import StatsRepository
+from .repository import StatsRepository, normalize_discovery_sources
 
 _GEMINI_EFFORT_MODEL_PATTERN = re.compile(
     r"^(gemini-\d+(?:\.\d+)?-(?:flash|pro|argon|hydrogen|carbon|neon|helium))(?:-(?:thinking|xhigh|high|medium|low|extra-low|tiered))$"
@@ -32,6 +33,7 @@ class StatsService:
         timezone: ZoneInfo | None = None,
         since: date | None = None,
         until: date | None = None,
+        discovery_sources: Sequence[str] | None = None,
         price_spec: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the statistics service.
@@ -41,12 +43,14 @@ class StatsService:
             timezone: Timezone used to group events into calendar dates.
             since: Inclusive lower bound for event dates.
             until: Exclusive upper bound for event dates.
+            discovery_sources: Optional discovery_source labels to include, or None for all sources.
             price_spec: Flat provider/model pricing data, or None to load the shared catalog.
         """
         self._repository = repository
         self._timezone = timezone
         self._since = since
         self._until = until
+        self._discovery_sources = normalize_discovery_sources(discovery_sources)
         self._price_spec = price_spec if price_spec is not None else get_price_spec()
 
     def collect_daily_statistics(self) -> DailyUsageStatistics:
@@ -60,7 +64,7 @@ class StatsService:
         overall_usage: dict[str, UsageStats] = defaultdict(UsageStats)
         total_events = 0
 
-        for event in self._repository.fetch_token_events():
+        for event in self._repository.fetch_token_events(discovery_sources=self._discovery_sources):
             event_date = _resolve_event_date(event.event_timestamp, self._timezone)
             if self._since is not None and event_date < self._since:
                 continue

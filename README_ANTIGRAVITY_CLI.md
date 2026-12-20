@@ -67,6 +67,7 @@ Useful options:
 - `--timezone`, `-tz`: Timezone for daily grouping (e.g., `UTC` or `America/New_York`). Defaults to local system time.
 - `--since`: Include only usage on/after a date (`YYYY-MM-DD`).
 - `--until`: Include only usage before a date, exclusive (`YYYY-MM-DD`).
+- `--source`, `--discovery-source`, `-s`: Filter by `discovery_source` (repeatable or comma-separated; valid values: `default`, `cli`, `ide`, `acp`, `backup`, `config`, `env`).
 - `--verbose`, `-v`: Enable info-level logs.
 
 Examples:
@@ -77,6 +78,10 @@ uv run agy-token-usage stats
 
 # Filter daily usage stats by date range and timezone
 uv run agy-token-usage stats --since 2026-06-01 --until 2026-07-01 --timezone America/New_York
+
+# Filter stats by discovery_source (e.g. standalone app only, or multiple sources)
+uv run agy-token-usage stats --source default
+uv run agy-token-usage stats -s default,cli
 
 # Read stats from a custom database path
 uv run agy-token-usage stats --database-path data/token_usage.duckdb

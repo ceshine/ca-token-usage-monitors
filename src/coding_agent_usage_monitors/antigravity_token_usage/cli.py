@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from collections.abc import Sequence
 
 import typer
 from rich.console import Console
@@ -14,6 +15,7 @@ from .stats.render import render_daily_usage_statistics
 from .stats.schemas import DailyUsageStatistics
 from .stats.service import StatsService
 from .stats.repository import StatsRepository, StatsRepositoryError
+from .ingestion.dedupe import SOURCE_PRIORITY
 from .ingestion.schemas import IngestionCounters
 from .ingestion.service import IngestionService
 from .ingestion.repository import IngestionRepository
@@ -23,6 +25,8 @@ from ..common.model_pricing import PriceSpecError
 
 LOGGER = logging.getLogger(__name__)
 DEFAULT_DATABASE_PATH = get_default_database_path()
+VALID_DISCOVERY_SOURCES: tuple[str, ...] = tuple(SOURCE_PRIORITY)
+VALID_DISCOVERY_SOURCES_TEXT: str = ", ".join(VALID_DISCOVERY_SOURCES)
 
 TYPER_APP = typer.Typer(help="AntiGravity token usage tooling.")
 
@@ -86,6 +90,15 @@ def stats_command(
         "--until",
         help="Include only usage before this date, exclusive (YYYY-MM-DD).",
     ),
+    source: list[str] | None = typer.Option(
+        None,
+        "--source",
+        "--discovery-source",
+        "-s",
+        help=(
+            f"Filter by discovery_source (repeatable or comma-separated; valid values: {VALID_DISCOVERY_SOURCES_TEXT})."
+        ),
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable info-level logging."),
 ) -> None:
     """Aggregate and print daily token usage and estimated costs from DuckDB."""
@@ -98,6 +111,7 @@ def stats_command(
         timezone=_parse_timezone(timezone),
         since=parse_since_date(since),
         until=parse_until_date(until),
+        discovery_sources=_parse_discovery_sources(source),
     )
     render_daily_usage_statistics(report, Console())
 
@@ -163,14 +177,16 @@ def _collect_stats_report(
     timezone: ZoneInfo | None,
     since: date | None,
     until: date | None = None,
+    discovery_sources: Sequence[str] | None = None,
 ) -> DailyUsageStatistics:
-    """Collect a daily usage report with optional date filtering.
+    """Collect a daily usage report with optional date and source filtering.
 
     Args:
         database_path: Path to the DuckDB usage database.
         timezone: Timezone used to group events into calendar dates.
         since: Inclusive lower date bound.
         until: Exclusive upper date bound.
+        discovery_sources: Optional discovery_source labels to include, or None for all sources.
 
     Returns:
         Aggregated daily usage report.
@@ -182,7 +198,11 @@ def _collect_stats_report(
     try:
         repository = StatsRepository(database_path)
         return StatsService(
-            repository=repository, timezone=timezone, since=since, until=until
+            repository=repository,
+            timezone=timezone,
+            since=since,
+            until=until,
+            discovery_sources=discovery_sources,
         ).collect_daily_statistics()
     except StatsRepositoryError as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -191,6 +211,45 @@ def _collect_stats_report(
     finally:
         if repository is not None:
             repository.close()
+
+
+def _parse_discovery_sources(sources: Sequence[str] | None) -> tuple[str, ...] | None:
+    """Parse and validate repeatable or comma-separated discovery_source filter values.
+
+    Args:
+        sources: Raw CLI option values, or None when no filter was provided.
+
+    Returns:
+        Deduplicated tuple of normalized discovery_source labels, or None when unfiltered.
+
+    Raises:
+        typer.BadParameter: If no valid source label is provided or any label is unrecognized.
+    """
+    if sources is None:
+        return None
+
+    parsed: list[str] = []
+    seen: set[str] = set()
+
+    for raw_entry in sources:
+        for token in raw_entry.split(","):
+            normalized = token.strip().lower()
+            if not normalized:
+                continue
+            if normalized not in SOURCE_PRIORITY:
+                raise typer.BadParameter(
+                    f"Invalid discovery source: {normalized!r}. Valid sources: {VALID_DISCOVERY_SOURCES_TEXT}."
+                )
+            if normalized not in seen:
+                seen.add(normalized)
+                parsed.append(normalized)
+
+    if not parsed:
+        raise typer.BadParameter(
+            f"Invalid discovery source: must not be empty. Valid sources: {VALID_DISCOVERY_SOURCES_TEXT}."
+        )
+
+    return tuple(parsed)
 
 
 def _parse_timezone(timezone: str | None) -> ZoneInfo | None:

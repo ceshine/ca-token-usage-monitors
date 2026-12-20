@@ -31,6 +31,8 @@ def test_cli_help_options() -> None:
     res3 = runner.invoke(TYPER_APP, ["stats", "--help"])
     assert res3.exit_code == 0
     assert "Aggregate and print daily token usage" in res3.stdout
+    assert "--source" in res3.stdout
+    assert "--discovery-source" in res3.stdout
 
 
 def test_ingest_command_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,6 +171,117 @@ INSERT INTO antigravity_usage_events VALUES
     assert result.exit_code == 0
     assert "Daily Token Usage" in result.stdout
     assert "Overall Token Usage by Model" in result.stdout
+
+
+def test_stats_command_filters_by_discovery_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stats should filter events by repeatable or comma-separated discovery_source values."""
+    database_path = tmp_path / "usage.duckdb"
+    connection = duckdb.connect(str(database_path))
+    try:
+        connection.execute(
+            """
+CREATE TABLE antigravity_usage_events (
+    event_key VARCHAR PRIMARY KEY,
+    discovery_source VARCHAR NOT NULL,
+    session_id VARCHAR NOT NULL,
+    event_timestamp TIMESTAMPTZ,
+    model_code VARCHAR NOT NULL,
+    provider_id BIGINT,
+    input_tokens BIGINT NOT NULL,
+    output_tokens BIGINT NOT NULL,
+    reasoning_tokens BIGINT NOT NULL,
+    total_output_tokens BIGINT NOT NULL,
+    cache_creation_tokens BIGINT NOT NULL,
+    cache_read_tokens BIGINT NOT NULL,
+    total_tokens BIGINT NOT NULL
+)
+            """
+        )
+        connection.execute(
+            """
+INSERT INTO antigravity_usage_events VALUES
+('event-default', 'default', 'session-1', '2026-09-21T00:00:00+00:00', 'gemini-4-neon-high', NULL,
+ 100, 10, 5, 15, 0, 0, 115),
+('event-cli', 'cli', 'session-2', '2026-09-21T01:00:00+00:00', 'gemini-3.8-flash-high', NULL,
+ 200, 20, 0, 20, 0, 0, 220),
+('event-acp', 'acp', 'session-3', '2026-09-21T02:00:00+00:00', 'claude-opus-4-6', NULL,
+ 300, 30, 0, 30, 0, 0, 330)
+            """
+        )
+    finally:
+        connection.close()
+    monkeypatch.setattr("coding_agent_usage_monitors.antigravity_token_usage.stats.service.get_price_spec", dict)
+
+    runner = CliRunner()
+    wide_env = {"COLUMNS": "220"}
+
+    single = runner.invoke(
+        TYPER_APP,
+        ["stats", "--database-path", str(database_path), "--timezone", "UTC", "--source", "default"],
+        env=wide_env,
+        terminal_width=220,
+    )
+    assert single.exit_code == 0
+    assert "gemini-4-neon-high" in single.stdout
+    assert "gemini-3.8-flash-high" not in single.stdout
+    assert "claude-opus-4-6" not in single.stdout
+
+    multi = runner.invoke(
+        TYPER_APP,
+        [
+            "stats",
+            "--database-path",
+            str(database_path),
+            "--timezone",
+            "UTC",
+            "-s",
+            "DEFAULT, acp",
+            "--discovery-source",
+            "default",
+        ],
+        env=wide_env,
+        terminal_width=220,
+    )
+    assert multi.exit_code == 0
+    assert "gemini-4-neon-high" in multi.stdout
+    assert "claude-opus-4-6" in multi.stdout
+    assert "gemini-3.8-flash-high" not in multi.stdout
+
+    no_match = runner.invoke(
+        TYPER_APP,
+        ["stats", "--database-path", str(database_path), "--timezone", "UTC", "--source", "ide"],
+        env=wide_env,
+        terminal_width=220,
+    )
+    assert no_match.exit_code == 0
+    assert "No token usage events found in the database." in no_match.stdout
+
+
+def test_stats_command_rejects_invalid_discovery_source(tmp_path: Path) -> None:
+    """Stats should reject invalid or empty discovery_source values with a usage error."""
+    database_path = tmp_path / "usage.duckdb"
+    duckdb.connect(str(database_path)).close()
+    runner = CliRunner()
+    wide_env = {"COLUMNS": "220"}
+
+    invalid = runner.invoke(
+        TYPER_APP,
+        ["stats", "--database-path", str(database_path), "--source", "desktop"],
+        env=wide_env,
+        terminal_width=220,
+    )
+    assert invalid.exit_code != 0
+    assert "Invalid discovery source: 'desktop'" in invalid.output
+    assert "Valid sources: default, cli, ide, acp, backup, config, env" in invalid.output
+
+    empty = runner.invoke(
+        TYPER_APP,
+        ["stats", "--database-path", str(database_path), "--source", " , "],
+        env=wide_env,
+        terminal_width=220,
+    )
+    assert empty.exit_code != 0
+    assert "Invalid discovery source: must not be empty" in empty.output
 
 
 def test_stats_command_rejects_invalid_timezone(tmp_path: Path) -> None:
