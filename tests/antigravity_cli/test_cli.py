@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from tests.antigravity_ingestion.test_parser import (
@@ -17,22 +18,35 @@ from tests.antigravity_ingestion.test_parser import (
 from coding_agent_usage_monitors.antigravity_token_usage.cli import TYPER_APP
 
 
+def _strip_ansi(text: str) -> str:
+    """Strip ANSI escape sequences from CLI output.
+
+    Args:
+        text (str): Raw captured terminal output.
+
+    Returns:
+        str: Plain text without ANSI control sequences.
+    """
+    return Text.from_ansi(text).plain
+
+
 def test_cli_help_options() -> None:
     """Verify root, ingest, and stats help commands output help messages."""
     runner = CliRunner()
     res1 = runner.invoke(TYPER_APP, ["--help"])
     assert res1.exit_code == 0
-    assert "AntiGravity token usage tooling." in res1.stdout
+    assert "AntiGravity token usage tooling." in _strip_ansi(res1.stdout)
 
     res2 = runner.invoke(TYPER_APP, ["ingest", "--help"])
     assert res2.exit_code == 0
-    assert "Ingest AntiGravity SQLite conversation databases into DuckDB." in res2.stdout
+    assert "Ingest AntiGravity SQLite conversation databases into DuckDB." in _strip_ansi(res2.stdout)
 
     res3 = runner.invoke(TYPER_APP, ["stats", "--help"])
     assert res3.exit_code == 0
-    assert "Aggregate and print daily token usage" in res3.stdout
-    assert "--source" in res3.stdout
-    assert "--discovery-source" in res3.stdout
+    stats_help = _strip_ansi(res3.stdout)
+    assert "Aggregate and print daily token usage" in stats_help
+    assert "--source" in stats_help
+    assert "--discovery-source" in stats_help
 
 
 def test_ingest_command_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
