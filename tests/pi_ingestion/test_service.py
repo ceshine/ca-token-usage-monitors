@@ -134,6 +134,56 @@ def test_ingestion_recovers_cwd_from_parent_directory(tmp_path: Path) -> None:
         repo.close()
 
 
+def test_ingestion_skips_subagent_artifacts(tmp_path: Path) -> None:
+    """Subagent transcript artifacts must not be scanned or reported as errors."""
+    session_root = tmp_path / "sessions"
+    project_dir = session_root / "--home-alice-work--"
+    project_dir.mkdir(parents=True)
+    session_file = project_dir / f"2026-04-13T15-42-45-133Z_{SESSION_ID}.jsonl"
+    _write_jsonl(
+        session_file,
+        [
+            _session_entry(cwd="/home/alice/work"),
+            _assistant_event("2026-04-13T15:43:00Z", msg_id="m-1"),
+        ],
+    )
+    artifacts_dir = project_dir / "subagent-artifacts" / "run-uuid"
+    artifacts_dir.mkdir(parents=True)
+    _write_jsonl(
+        artifacts_dir / "staged_reviewer_transcript.jsonl",
+        [
+            {
+                "version": 1,
+                "recordType": "message",
+                "source": "subagent",
+                "runId": "run-uuid",
+                "agent": "staged-reviewer",
+                "cwd": "/home/alice/work",
+                "role": "assistant",
+                "message": {"role": "assistant", "content": []},
+            }
+        ],
+    )
+
+    db_path = tmp_path / "pi.duckdb"
+    repo = IngestionRepository(db_path)
+    service = IngestionService(repository=repo, session_root=session_root)
+
+    counters = service.ingest()
+    assert counters.files_scanned == 1
+    assert counters.files_ingested == 1
+    assert counters.parse_errors == 0
+    assert counters.usage_rows_persisted == 1
+
+    connection = duckdb.connect(str(db_path))
+    try:
+        count = connection.execute("SELECT COUNT(*) FROM pi_usage_events").fetchone()[0]
+        assert count == 1
+    finally:
+        connection.close()
+        repo.close()
+
+
 # --- helpers ---
 
 

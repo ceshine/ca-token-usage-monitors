@@ -15,6 +15,8 @@ from .schemas import UsageEventRow, PiReportedCost, ParsedSessionFile, SessionCh
 
 LOGGER = logging.getLogger(__name__)
 
+_EXCLUDED_DIRECTORY_NAMES = frozenset({"subagent-artifacts"})
+
 
 def discover_session_root(override: Path | None = None) -> Path:
     """Return the Pi agent sessions root.
@@ -34,15 +36,30 @@ def discover_session_root(override: Path | None = None) -> Path:
 def discover_session_files(session_root: Path) -> list[Path]:
     """Return sorted list of ``*.jsonl`` session files under ``session_root``.
 
+    ``subagent-artifacts`` directories written by ``pi-subagents`` are pruned
+    while walking the tree: they hold child transcript debug artifacts rather
+    than Pi session logs.
+
     Args:
         session_root: Directory to scan recursively.
 
     Returns:
         Sorted list of JSONL file paths. Empty when root is missing.
     """
-    if not session_root.exists():
+    if not session_root.is_dir():
         return []
-    return sorted(path for path in session_root.rglob("*.jsonl") if path.is_file())
+    return sorted(_iter_session_files(session_root))
+
+
+def _iter_session_files(directory: Path) -> Iterator[Path]:
+    """Yield ``*.jsonl`` files below ``directory``, pruning excluded dirs."""
+    for entry in directory.iterdir():
+        if entry.is_dir():
+            if entry.name in _EXCLUDED_DIRECTORY_NAMES or entry.is_symlink():
+                continue
+            yield from _iter_session_files(entry)
+        elif entry.is_file() and entry.name.endswith(".jsonl"):
+            yield entry
 
 
 def parse_session_identity(session_file_path: Path) -> tuple[SessionMetadataRow, bool]:

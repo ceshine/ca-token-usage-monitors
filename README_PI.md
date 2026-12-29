@@ -73,7 +73,7 @@ uv run pi-token-usage stats --since 2026-05-01 --until 2026-06-01 --timezone Ame
 ## Internal Workflows
 
 ### Session Discovery and Bookkeeping
-- **Session Directories**: The tool recursively scans the Pi sessions root directory for `*.jsonl` files.
+- **Session Directories**: The tool recursively scans the Pi sessions root directory for `*.jsonl` files, pruning `subagent-artifacts/` directories written by `pi-subagents` (those contain debug transcript artifacts, not Pi session logs).
 - **Incremental Ingestion**: To remain highly performant, it uses a DuckDB table `pi_ingestion_files` to record the last modification time and size of successfully processed session files. Unmodified files are skipped on subsequent runs.
 - **Per-Session Checkpoints**: Within each session file, it tracks the last-ingested event timestamp and ID. It only parses and appends new lines added since the last checkpoint, unless `--full-refresh` is supplied.
 

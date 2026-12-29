@@ -10,7 +10,11 @@ import orjson
 import pytest
 
 from coding_agent_usage_monitors.pi_token_usage.ingestion.errors import ParseError
-from coding_agent_usage_monitors.pi_token_usage.ingestion.parser import parse_session_file, parse_session_identity
+from coding_agent_usage_monitors.pi_token_usage.ingestion.parser import (
+    parse_session_file,
+    discover_session_files,
+    parse_session_identity,
+)
 from coding_agent_usage_monitors.pi_token_usage.ingestion.schemas import SessionCheckpoint
 
 SESSION_ID = "11111111-2222-3333-4444-555555555555"
@@ -397,6 +401,52 @@ def test_parse_session_file_persists_cost_verbatim(tmp_path: Path) -> None:
     assert cost.cache_read_usd == 0.003
     assert cost.cache_write_usd == 0.004
     assert cost.total_usd == 0.037
+
+
+def test_discover_session_files_excludes_subagent_artifacts(tmp_path: Path) -> None:
+    """Subagent artifact transcripts and symlinked dirs must be skipped during discovery."""
+    session_root = tmp_path / "sessions"
+    project_dir = session_root / "--home-alice-work--"
+    project_dir.mkdir(parents=True)
+    session_file = _build_session_file(project_dir, cwd="/home/alice/work")
+    nested_dir = project_dir / "nested"
+    nested_dir.mkdir()
+    nested_session_file = _build_session_file(nested_dir, cwd="/home/alice/work")
+    external_dir = tmp_path / "external"
+    external_dir.mkdir()
+    _build_session_file(external_dir, cwd="/home/alice/work")
+    (project_dir / "linked").symlink_to(external_dir, target_is_directory=True)
+    artifacts_dir = project_dir / "subagent-artifacts" / "abc123"
+    artifacts_dir.mkdir(parents=True)
+    transcript_file = artifacts_dir / "staged_reviewer_transcript.jsonl"
+    _write_jsonl(
+        transcript_file,
+        [
+            {
+                "version": 1,
+                "recordType": "message",
+                "source": "subagent",
+                "runId": "abc123",
+                "agent": "staged-reviewer",
+                "cwd": "/home/alice/work",
+                "role": "assistant",
+                "message": {"role": "assistant", "content": []},
+            }
+        ],
+    )
+
+    discovered = discover_session_files(session_root)
+
+    assert discovered == sorted([session_file, nested_session_file])
+
+
+def test_discover_session_files_returns_empty_for_non_directory(tmp_path: Path) -> None:
+    """Passing a missing path or regular file must return an empty list."""
+    file_path = tmp_path / "not_a_dir.jsonl"
+    file_path.write_text("", encoding="utf-8")
+
+    assert discover_session_files(tmp_path / "missing") == []
+    assert discover_session_files(file_path) == []
 
 
 # --- helpers ---
