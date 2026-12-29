@@ -54,6 +54,11 @@ All agent monitors share a single DuckDB database by default:
 
 ## Release Notes
 
+### 0.5.7
+
+- **Pi Session Discovery:**
+  - `pi-token-usage ingest` now skips `subagent-artifacts/` directories created by `pi-subagents`, so debug transcripts are no longer mistaken for session logs or reported as parse errors.
+
 ### 0.5.6
 
 - **AntiGravity Stats `discovery_source` Filtering:**
